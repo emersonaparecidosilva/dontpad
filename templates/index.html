@@ -97,6 +97,29 @@
             background-color: rgba(217, 83, 79, 0.12);
         }
 
+        /* Rodapé fixo da barra lateral (Links Úteis) */
+        #sidebar-footer {
+            border-top: 1px solid #e0e0e0;
+            padding: 10px 15px;
+            background-color: #ededed;
+            white-space: nowrap;
+        }
+        #sidebar-footer a {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: #333;
+            text-decoration: none;
+            padding: 4px 2px;
+            border-radius: 4px;
+            transition: color 0.15s, opacity 0.15s;
+        }
+        #sidebar-footer a:hover {
+            color: #000;
+            text-decoration: underline;
+        }
+
         /* Área principal do editor */
         #main {
             flex: 1;
@@ -168,21 +191,9 @@
             z-index: 20;
             padding: 20px;
         }
-        #lock-box {
-            width: 100%;
-            max-width: 320px;
-            text-align: center;
-        }
-        #lock-box h3 {
-            font-size: 15px;
-            color: #333;
-            margin-bottom: 8px;
-        }
-        #lock-box p {
-            font-size: 12px;
-            color: #777;
-            margin-bottom: 16px;
-        }
+        #lock-box { width: 100%; max-width: 320px; text-align: center; }
+        #lock-box h3 { font-size: 15px; color: #333; margin-bottom: 8px; }
+        #lock-box p { font-size: 12px; color: #777; margin-bottom: 16px; }
         #unlock-input {
             width: 100%;
             padding: 10px;
@@ -193,9 +204,7 @@
             margin-bottom: 10px;
             outline: none;
         }
-        #unlock-input:focus {
-            border-color: #555;
-        }
+        #unlock-input:focus { border-color: #555; }
         #unlock-submit {
             width: 100%;
             padding: 9px;
@@ -207,15 +216,8 @@
             border-radius: 4px;
             cursor: pointer;
         }
-        #unlock-submit:hover {
-            background-color: #444;
-        }
-        #lock-error {
-            color: #d9534f;
-            font-size: 12px;
-            margin-top: 10px;
-            min-height: 16px;
-        }
+        #unlock-submit:hover { background-color: #444; }
+        #lock-error { color: #d9534f; font-size: 12px; margin-top: 10px; min-height: 16px; }
     </style>
 </head>
 <body>
@@ -225,6 +227,15 @@
             <a href="/" style="text-decoration:none; color:#666; font-weight:normal; font-size:11px;" title="Ir para raiz">/raiz</a>
         </div>
         <ul id="links-list"></ul>
+        <div id="sidebar-footer">
+            <a href="https://linkten.vercel.app/emerson" target="_blank" rel="noopener noreferrer" title="Abrir Links Úteis">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                </svg>
+                <span>Links Úteis</span>
+            </a>
+        </div>
     </aside>
 
     <main id="main">
@@ -235,7 +246,6 @@
         <textarea id="notepad" placeholder="Carregando..."></textarea>
         <div id="status">Carregando...</div>
 
-        <!-- Tela de senha quando a nota está protegida -->
         <div id="lock-overlay">
             <div id="lock-box">
                 <h3>Página Protegida</h3>
@@ -266,10 +276,11 @@
         const currentPath = window.location.pathname.replace(/^\/+|\/+$/g, '');
         document.title = currentPath ? `Padeas - /${currentPath}` : 'Padeas';
         
-        let timeout = null;
+        let saveTimeout = null;
         let isPageLocked = false;
+        let isSaving = false;
+        let lastSyncedContent = '';
 
-        // Armazena a senha da sessão atual por rota
         function getSavedPassword(path) {
             return sessionStorage.getItem(`padeas_pwd_${path}`) || '';
         }
@@ -298,7 +309,6 @@
             sidebar.classList.toggle('collapsed');
         });
 
-        // Excluir página
         function deletePage(pathToDelete) {
             if (!confirm(`Deseja excluir permanentemente a página "/${pathToDelete}"?`)) return;
 
@@ -321,7 +331,6 @@
             });
         }
 
-        // Carregar lista lateral
         function loadSidebarLinks() {
             fetch('/api/index?action=list')
                 .then(res => res.json())
@@ -363,7 +372,6 @@
                 });
         }
 
-        // Carregar conteúdo da nota atual
         function loadNote(isRetry = false) {
             fetch(`/api/index?action=get&path=${encodeURIComponent(currentPath)}`, {
                 headers: { 'X-Note-Password': getSavedPassword(currentPath) }
@@ -373,6 +381,7 @@
                 if (data.status === 'locked') {
                     lockOverlay.style.display = 'flex';
                     textarea.value = '';
+                    lastSyncedContent = '';
                     status.innerText = 'Bloqueado';
                     if (isRetry) {
                         lockError.innerText = 'Senha incorreta. Tente novamente.';
@@ -382,7 +391,8 @@
                 } else if (data.status === 'success') {
                     lockOverlay.style.display = 'none';
                     lockError.innerText = '';
-                    textarea.value = data.content || '';
+                    lastSyncedContent = data.content || '';
+                    textarea.value = lastSyncedContent;
                     textarea.placeholder = 'Digite seu texto aqui...';
                     status.innerText = 'Salvo';
                     updateLockButtonUI(data.locked);
@@ -395,7 +405,6 @@
             });
         }
 
-        // Submissão do formulário de desbloqueio
         unlockForm.addEventListener('submit', (e) => {
             e.preventDefault();
             const pwd = unlockInput.value;
@@ -404,11 +413,10 @@
             loadNote(true);
         });
 
-        // Definir ou remover senha
         lockBtn.addEventListener('click', () => {
             if (isPageLocked) {
                 const action = prompt('Esta página está protegida.\n- Digite uma NOVA senha para alterar\n- Deixe em branco e clique em OK para REMOVER a senha:');
-                if (action === null) return; // Cancelado
+                if (action === null) return;
 
                 fetch(`/api/index?action=set_password&path=${encodeURIComponent(currentPath)}`, {
                     method: 'POST',
@@ -451,25 +459,30 @@
             }
         });
 
-        // Auto-save
         textarea.addEventListener('input', () => {
             status.innerText = 'Salvando...';
-            clearTimeout(timeout);
-            timeout = setTimeout(saveContent, 500);
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(saveContent, 500);
         });
 
         function saveContent() {
+            saveTimeout = null;
+            isSaving = true;
+            const contentToSave = textarea.value;
+
             fetch(`/api/index?path=${encodeURIComponent(currentPath)}`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-Note-Password': getSavedPassword(currentPath)
                 },
-                body: JSON.stringify({ content: textarea.value })
+                body: JSON.stringify({ content: contentToSave })
             })
             .then(res => res.json())
             .then(data => {
+                isSaving = false;
                 if (data.status === 'success') {
+                    lastSyncedContent = contentToSave;
                     status.innerText = 'Salvo';
                     loadSidebarLinks();
                 } else if (data.status === 'locked') {
@@ -480,11 +493,58 @@
                 }
             })
             .catch(() => {
+                isSaving = false;
                 status.innerText = 'Erro ao salvar!';
             });
         }
 
-        // Copiar
+        function pollForUpdates() {
+            if (document.hidden || saveTimeout !== null || isSaving || lockOverlay.style.display === 'flex') {
+                return;
+            }
+
+            fetch(`/api/index?action=get&path=${encodeURIComponent(currentPath)}`, {
+                headers: { 'X-Note-Password': getSavedPassword(currentPath) }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (saveTimeout !== null || isSaving) return;
+
+                if (data.status === 'locked') {
+                    loadNote();
+                    return;
+                }
+
+                if (data.status === 'success') {
+                    const serverContent = data.content || '';
+                    if (serverContent !== lastSyncedContent) {
+                        const start = textarea.selectionStart;
+                        const end = textarea.selectionEnd;
+
+                        textarea.value = serverContent;
+                        lastSyncedContent = serverContent;
+
+                        textarea.setSelectionRange(start, end);
+
+                        status.innerText = 'Atualizado remotamente';
+                        setTimeout(() => {
+                            if (status.innerText === 'Atualizado remotamente') {
+                                status.innerText = 'Salvo';
+                            }
+                        }, 2000);
+                    }
+                    updateLockButtonUI(data.locked);
+                }
+            })
+            .catch(() => {});
+        }
+
+        setInterval(pollForUpdates, 3000);
+
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) pollForUpdates();
+        });
+
         copyBtn.addEventListener('click', () => {
             if (!textarea.value) return;
             navigator.clipboard.writeText(textarea.value).then(() => {
@@ -501,9 +561,7 @@
             });
         });
 
-        // Inicializar
         loadNote();
-        
     </script>
     <script defer src="/_vercel/insights/script.js"></script>
 </body>
